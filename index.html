@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Увеличаване на степента на крива на Bézier</title>
+  <meta name="claude:search" content="Интерактивна демонстрация на увеличаването на степента (degree elevation) на крива на Bézier. Местиш контролни точки, увеличаваш степента стъпка по стъпка и гледаш построението на de Casteljau. Светла минималистична страница с платно, панел с контроли и раздел с теория.">
+  <meta name="description" content="Интерактивна демонстрация на увеличаването на степента (degree elevation) на криви на Bézier.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script defer src="js/bezier.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div>
+        <h1 class="brand__title">Увеличаване на степента</h1>
+        <p class="brand__sub">Криви на Bézier · Компютърно геометрично моделиране</p>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Раздели">
+      <a class="tab" href="#lab" data-view="lab">Визуализация</a>
+      <a class="tab" href="#theory" data-view="theory">Теория</a>
+      <a class="tab" href="#help" data-view="help">Как се използва</a>
+    </nav>
+  </header>
+
+  <main id="view-lab" class="view lab" data-view-panel="lab">
+    <section class="stage" aria-label="Работно поле">
+      <canvas id="stage" aria-label="Крива на Bézier с контролни точки"></canvas>
+      <div class="stage__legend" aria-hidden="true">
+        <span><i class="sw sw--curve"></i>крива</span>
+        <span><i class="sw sw--poly"></i>контролен полигон P</span>
+        <span><i class="sw sw--elev"></i><span>полигон P<sup>(r)</sup></span></span>
+        <span><i class="sw sw--cast"></i>de Casteljau</span>
+      </div>
+      <p class="stage__tip">Влачи точките с мишката</p>
+    </section>
+
+    <aside class="panel">
+      <fieldset class="card">
+        <legend>Контролен полигон</legend>
+        <label class="field">
+          <span>Готова форма</span>
+          <select id="preset">
+            <option value="">— избери —</option>
+            <option value="arch">Дъга (n = 2)</option>
+            <option value="s">S-крива (n = 3)</option>
+            <option value="wave">Вълна (n = 5)</option>
+            <option value="loop">Примка (n = 4)</option>
+            <option value="line">Отсечка (n = 1)</option>
+          </select>
+        </label>
+        <div class="btn-row">
+          <button id="addPoint" type="button">+ точка</button>
+          <button id="removePoint" type="button">− точка</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Увеличаване на степента</legend>
+        <label class="field">
+          <span>Брой увеличавания r = <b id="kOut">0</b></span>
+          <input id="k" type="range" min="0" max="30" value="0">
+        </label>
+        <div class="btn-row">
+          <button id="stepDown" type="button" aria-label="Едно увеличаване по-малко">−1</button>
+          <button id="stepUp" type="button" class="primary">Увеличи степента (+1)</button>
+        </div>
+        <button id="clearElevation" type="button" class="ghost">Нулирай увеличаването</button>
+        <label class="check"><input id="showHistory" type="checkbox"> <span>покажи и междинните полигони P<sup>(1)</sup>, …, P<sup>(r−1)</sup></span></label>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Алгоритъм на de Casteljau</legend>
+        <label class="check"><input id="showCast" type="checkbox"> <span>покажи построението</span></label>
+        <label class="field">
+          <span>Параметър t = <b id="tOut">0.50</b></span>
+          <input id="t" type="range" min="0" max="1" step="0.01" value="0.5">
+        </label>
+        <button id="animate" type="button">▶ Анимирай t</button>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Изглед</legend>
+        <label class="check"><input id="showPoly" type="checkbox" checked> <span>първоначален полигон P</span></label>
+        <label class="check"><input id="showElev" type="checkbox" checked> <span>полигон P<sup>(r)</sup></span></label>
+        <label class="check"><input id="showCurve" type="checkbox" checked> <span>крива</span></label>
+        <label class="check"><input id="showLabels" type="checkbox" checked> <span>надписи</span></label>
+        <label class="check"><input id="showGrid" type="checkbox" checked> <span>мрежа</span></label>
+        <button id="savePng" type="button" class="ghost">Запази като PNG</button>
+      </fieldset>
+    </aside>
+
+    <section class="readout" aria-live="polite">
+      <div class="stats">
+        <div class="stat"><span>Степен n</span><b id="degP">–</b></div>
+        <div class="stat"><span>Степен n + r</span><b id="degQ">–</b></div>
+        <div class="stat" title="Максимално разстояние между кривата, зададена с P, и кривата, зададена с P^(r), при едно и също t. Трябва да е практически 0.">
+          <span>Разлика между кривите</span><b id="dev">–</b>
+        </div>
+      </div>
+
+      <details class="table-wrap" open>
+        <summary>Координати на точките</summary>
+        <div class="tables">
+          <table>
+            <caption>Контролни точки b<sub>i</sub> (полигон P)</caption>
+            <thead><tr><th>i</th><th>x</th><th>y</th></tr></thead>
+            <tbody id="tableP"></tbody>
+          </table>
+          <table>
+            <caption id="captionQ">Нови контролни точки</caption>
+            <thead><tr><th>i</th><th>x</th><th>y</th><th>от</th></tr></thead>
+            <tbody id="tableQ"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <main id="view-theory" class="view prose" data-view-panel="theory" hidden>
+    <article>
+      <h2>1. Крива на Bézier</h2>
+      <p>
+        Нека \(b_0, b_1, \dots, b_n\) са контролните точки, които образуват контролния полигон \(P\).
+        Кривата на Bézier от степен \(n\) е
+      </p>
+      $$ b^n(t) = \sum_{i=0}^{n} b_i\,B_i^n(t),\qquad B_i^n(t) = \binom{n}{i} t^i (1-t)^{n-i},\qquad t\in[0,1], $$
+      <p>
+        където \(B_i^n\) са полиномите на Бернштейн. Те са неотрицателни при \(t\in[0,1]\) и сумата им е 1,
+        затова \(b^n(t)\) е изпъкнала комбинация на контролните точки и кривата лежи в изпъкналата обвивка
+        на контролния полигон. Кривата интерполира крайните контролни точки: \(b^n(0) = b_0\) и \(b^n(1) = b_n\).
+      </p>
+
+      <h2>2. Алгоритъм на de Casteljau</h2>
+      <p>Точката от кривата за дадено \(t\) се получава чрез последователна линейна интерполация:</p>
+      $$ b_i^r(t) = (1-t)\,b_i^{r-1}(t) + t\,b_{i+1}^{r-1}(t),\qquad r = 1,\dots,n,\quad i = 0,\dots,n-r,\qquad b_i^0 = b_i. $$
+      <p>
+        Тогава \(b_0^n(t)\) е точката от кривата, съответстваща на параметъра \(t\). Междинните точки
+        \(b_i^r\) образуват схемата на de Casteljau. Всяка от тях е изпъкнала комбинация на две точки от
+        предишната стъпка. В раздела „Визуализация“ можеш да включиш построението и да видиш всички стъпки.
+      </p>
+
+      <h2>3. Увеличаване на степента (degree elevation)</h2>
+      <p>
+        Понякога кривата от степен \(n\) не е достатъчно гъвкава, за да опише исканата форма. Тогава
+        добавяме още една контролна точка, без да променяме вида на кривата: представяме същата крива
+        като крива от степен \(n+1\). Записваме \(b^n(t) = (1-t)\,b^n(t) + t\,b^n(t)\), заместваме с
+        полиномите на Бернштейн и събираме коефициентите пред \(B_i^{n+1}(t)\). Получаваме новите контролни точки
+      </p>
+      $$ b_i^{(1)} = \frac{i}{n+1}\,b_{i-1} + \Bigl(1 - \frac{i}{n+1}\Bigr)b_i,\qquad i = 0,\dots,n+1. $$
+      <p>
+        При \(i = 0\) и \(i = n+1\) единият коефициент е нула, така че \(b_0^{(1)} = b_0\) и \(b_{n+1}^{(1)} = b_n\).
+        Новите точки се получават от стария контролен полигон чрез на части линейна интерполация при стойност
+        на параметъра \(\frac{i}{n+1}\). Затова новият полигон лежи в изпъкналата обвивка на стария.
+      </p>
+      <div class="example">
+        <h3>Пример за квадратична крива</h3>
+        <p>\(n = 2\), \(b_0 = (0,0)\), \(b_1 = (1,2)\), \(b_2 = (3,0)\):</p>
+        $$ b_0^{(1)} = b_0,\quad b_1^{(1)} = \tfrac13 b_0 + \tfrac23 b_1 = \bigl(\tfrac23,\tfrac43\bigr),\quad
+           b_2^{(1)} = \tfrac23 b_1 + \tfrac13 b_2 = \bigl(\tfrac53,\tfrac43\bigr),\quad b_3^{(1)} = b_2. $$
+        <p>Кубичната крива с контролни точки \(b_0^{(1)}, \dots, b_3^{(1)}\) съвпада с първоначалната парабола.</p>
+      </div>
+
+      <h2>4. Многократно увеличаване на степента</h2>
+      <p>
+        Означаваме с \(P^{(1)}, P^{(2)}, \dots, P^{(r)}, \dots\) полигоните след последователни увеличавания
+        на степента. Всеки \(P^{(r+1)}\) е на части линейна интерполанта на \(P^{(r)}\).
+      </p>
+      <p><b>Теорема.</b> \(\lim_{r\to\infty} P^{(r)}(t) = b^n(t)\). Сходимостта е поточкова, т.е. полигоните клонят към самата крива.</p>
+      <p>
+        Сходимостта е бавна, затова на практика това не е метод за чертане на криви. В раздела „Визуализация“ се вижда как
+        полигонът \(P^{(r)}\) се доближава до кривата с всяко увеличаване на степента.
+      </p>
+
+      <h2>5. Свойства и приложения</h2>
+      <ul>
+        <li><b>Видът на кривата не се променя.</b> Променя се само представянето ѝ. В приложението това се проверява
+          числено: показателят „Разлика между кривите“ е \(\max_t |b^n(t) - b^{n+r}(t)|\) и е от порядъка на \(10^{-15}\), т.е. само грешка от закръгляне.</li>
+        <li><b>Намаляване на вариацията.</b> Броят на пресечните точки на кривата с произволна права (в пространството:
+          равнина) не надминава броя на пресечните точки с контролния полигон: \(\text{cross}\,P^{(r+1)} \le \text{cross}\,P^{(r)} \le \text{cross}\,P\).
+          При \(r\to\infty\) получаваме \(\text{cross}\,b^n \le \text{cross}\,P\). Следствие: изпъкнал полигон генерира изпъкнала крива.
+          Обратното не е вярно: неизпъкнал полигон може да генерира изпъкнала крива.</li>
+        <li><b>Връзка с blossom.</b> Контролните точки се изразяват чрез blossom-а като \(b_i = b(0^{\langle n-i\rangle}, 1^{\langle i\rangle})\).
+          Ако разгледаме същата крива като крива от степен \(n+1\), нейният blossom е средното аритметично на \(b\)
+          по всички начини да махнем един от \(n+1\) аргумента. За \(b_i^{(1)}\) махането на нула дава \(b_i\)
+          (\(n+1-i\) пъти), а махането на единица дава \(b_{i-1}\) (\(i\) пъти). Така отново получаваме формулата от т. 3.</li>
+        <li><b>Обратната операция не е точна в общия случай.</b> Намаляването на степента е точно само ако кривата
+          всъщност е от по-ниска степен. Иначе се търси приближение, например по метода на най-малките квадрати.</li>
+        <li><b>Повърхнини.</b> Алгоритмите, които генерират повърхнини от зададени криви, изискват кривите да са с еднаква
+          степен. Достатъчно е да увеличим степента на всяка крива до най-високата.</li>
+        <li><b>Обмен на данни между CAD/CAM системи.</b> Например парабола може да се вмъкне в система, която работи
+          само с кубични криви, като ѝ увеличим степента веднъж.</li>
+      </ul>
+
+      <h2>Литература</h2>
+      <ol class="refs">
+        <li>К. Влъчкова, <i>Компютърно геометрично моделиране (CAGD)</i>, записки към курса, ФМИ, СУ „Св. Климент Охридски“, 2024. Раздел 10.</li>
+        <li>G. Farin, <i>Curves and Surfaces for CAGD: A Practical Guide</i>, 5th ed., Morgan Kaufmann, 2002.</li>
+        <li>H. Prautzsch, W. Boehm, M. Paluszny, <i>Bézier and B-Spline Techniques</i>, Springer, 2002.</li>
+      </ol>
+    </article>
+  </main>
+
+  <main id="view-help" class="view prose" data-view-panel="help" hidden>
+    <article>
+      <h2>Как се използва</h2>
+      <ol>
+        <li>Влачи контролните точки b<sub>i</sub> с мишката, за да промениш кривата. От „Готова форма“ можеш да заредиш примерен полигон.</li>
+        <li>„+ точка“ добавя контролна точка чрез увеличаване на степента на самия полигон, така че кривата не се променя. „− точка“ маха последната точка и кривата се променя, защото в общия случай степента не може да се намали точно.</li>
+        <li>С плъзгача или бутона „Увеличи степента (+1)“ увеличаваш степента r пъти. Синият полигон P<sup>(r)</sup> показва новите контролни точки. С отметката се виждат и междинните полигони.</li>
+        <li>„Алгоритъм на de Casteljau“ показва построението на точката b<sup>n</sup>(t) за избраното t. „Анимирай t“ мести t автоматично от 0 до 1 и обратно.</li>
+        <li>„Разлика между кривите“ е най-голямото разстояние между кривата преди и след увеличаването. Тя е около 10<sup>−15</sup>, т.е. кривите съвпадат (разликата е само от закръгляне).</li>
+        <li>В „Изглед“ можеш да скриеш кривата, надписите или мрежата, и да запазиш картинката като PNG.</li>
+        <li>Таблицата отдолу показва координатите на новите точки и от кои стари точки е получена всяка от тях.</li>
+      </ol>
+    </article>
+  </main>
+
+  <footer class="foot">
+    Курсов проект по „Компютърно геометрично моделиране“ · <span id="author">Йоана Тилева · СИ · ФН 8MI0600433</span>
+  </footer>
+</body>
+</html>
